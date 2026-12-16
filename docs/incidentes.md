@@ -41,3 +41,11 @@ Erros reais cometidos durante o trabalho e a mudança no harness (gate, hook, sc
 **Mudança no harness:** a regra G9 detecta ciclos e `formatTicketRef` foi movido para `utils/ticket-ref.ts`, quebrando o ciclo.
 
 **Commit:** `b796799`
+
+## 6. A instalação do hook quebrava em worktree
+
+**O que aconteceu:** o `up.sh` copiava o hook para `.git/hooks/pre-commit`, mas num `git worktree` o `.git` é um arquivo (não uma pasta), então a instalação falhava e a subida da segunda cópia abortava.
+
+**Mudança no harness:** o `up.sh` passou a usar `git rev-parse --git-path hooks`, que resolve o diretório de hooks correto tanto no repositório principal quanto em worktrees.
+
+**Commit:** `6aebb4e`
