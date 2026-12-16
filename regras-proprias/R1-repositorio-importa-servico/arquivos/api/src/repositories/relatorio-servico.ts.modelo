@@ -1,0 +1,5 @@
+import { TicketService } from '../services/ticket-service'
+
+export function relatorioServico() {
+  return TicketService
+}

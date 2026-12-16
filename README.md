@@ -1,57 +1,42 @@
 # Balcão
 
-Central de chamados. Clientes abrem chamados, uma IA faz a triagem (categoria e prioridade) em segundo plano, atendentes assumem, respondem e resolvem, e o admin acompanha as estatísticas.
-
-- `api/`: API em Express + Prisma e o worker de triagem.
-- `web/`: front em React + Vite.
-- `blackbox/`: testes caixa-preta da API.
+Central de chamados da empresa. Clientes abrem chamados, uma IA faz a triagem em segundo plano, atendentes respondem e resolvem, e o admin acompanha as estatísticas. Três partes: a API (Express + Prisma + Postgres), o worker de triagem e o front (React + Vite).
 
 ## Pré-requisitos
 
 - Node.js 22 ou superior
 - Docker com `docker compose`
 
-## Como subir
+## Como rodar
 
-Siga os passos na ordem. Cada parte roda em um terminal separado.
-
-**1.** Na raiz do projeto, suba o banco (Postgres 16 na porta 5432, banco `balcao`, usuário e senha `balcao`):
+Um comando sobe tudo a partir de um clone limpo:
 
 ```bash
-docker compose up -d
+./up.sh
 ```
 
-**2.** Instale as dependências da API e crie o `.env`:
+Ele instala as dependências, sobe o Postgres, roda as migrations e a seed, e coloca no ar a API, o worker e o front. Ao final, imprime os endereços **desta cópia**:
+
+```
+  API:      http://localhost:<porta>
+  Front:    http://localhost:<porta>
+  Banco:    balcao_<id> (Postgres local na porta 5432)
+  Anexos:   /tmp/balcao/uploads_<id>
+```
+
+Rodar `./up.sh` de novo, sem derrubar, funciona (não duplica a seed nem os processos).
+
+Para derrubar tudo desta cópia (sem afetar outras):
 
 ```bash
-cd api && npm install && cp .env.example .env
+./down.sh
 ```
 
-**3.** Ainda dentro de `api/`, rode as migrations e a seed:
+Para rodar os gates:
 
 ```bash
-npx prisma migrate deploy && npm run seed
+./gates.sh
 ```
-
-**4.** Ainda dentro de `api/`, suba a API (porta 4000):
-
-```bash
-npm run dev
-```
-
-**5.** Em outro terminal, a partir da raiz, suba o worker de triagem:
-
-```bash
-cd api && npm run worker
-```
-
-**6.** Em outro terminal, a partir da raiz, suba o front (porta 5173):
-
-```bash
-cd web && npm install && npm run dev
-```
-
-Abra http://localhost:5173.
 
 ## Contas da seed
 
@@ -61,39 +46,55 @@ Abra http://localhost:5173.
 | atendente | `agente@balcao.dev` | `Agente@123` |
 | cliente | `cliente@balcao.dev` | `Cliente@123` |
 
-## IA
+A IA roda em modo fake por padrão (`AI_MODE=fake`), sem chave nenhuma.
 
-Por padrão a API usa o modo fake (`AI_MODE=fake` no `.env`), que classifica os chamados por palavras-chave e não precisa de chave nenhuma. Para usar a OpenAI, coloque `AI_MODE=openai` e preencha `OPENAI_API_KEY`.
+## Gates
 
-## Testes
+Um único comando (`./gates.sh`) roda todas as verificações, sem parar na primeira falha, e termina com uma linha por violação no formato `ID arquivo`. Ele sai com código diferente de zero se qualquer regra falhar.
 
-**Unitários**, dentro de `api/` (não precisam de banco):
+| ID | Invariante | Ferramenta |
+|---|---|---|
+| G1 | Zero erro de tipo em `api/` e `web/` | `tsc --noEmit` |
+| G2 | Lint sem erro/sem warning (variável/import sem uso e `any`) | ESLint |
+| G3 | Testes unitários da API passam | Vitest |
+| G4 | `http/` não importa `@prisma/client` nem `repositories/` | `scripts/gates.mjs` |
+| G5 | `process.env`/`import.meta.env` só em `config/` | `scripts/gates.mjs` |
+| G6 | `services/` não importa `express`, `multer` nem `http/` | `scripts/gates.mjs` |
+| G7 | `openai` só em `integrations/` | `scripts/gates.mjs` |
+| G8 | `web/` não importa `api/` | `scripts/gates.mjs` |
+| G9 | Nenhum import circular | `scripts/gates.mjs` |
+| G10 | Nenhum arquivo/export/dependência sem uso | `scripts/gates.mjs` |
+| R1 | `repositories/` não importa `services/`, `http/`, `integrations/`, `jobs/` nem `utils/` | `scripts/gates.mjs` |
+| R2 | `domain/` não importa nada fora de `domain/` | `scripts/gates.mjs` |
+
+O `scripts/gates.mjs` implementa as regras de arquitetura (G4–G10, R1 e R2) analisando os imports e resolvendo caminhos, então pega qualquer forma do mesmo erro, não só um arquivo específico.
+
+### Regras próprias (exemplos de violação)
+
+**R1 — repositório não importa camadas acima.** `repositories/` fica na borda do banco e não deve conhecer regra de negócio nem HTTP. O exemplo planta um repositório importando um serviço:
 
 ```bash
-npm test
+cp regras-proprias/R1-repositorio-importa-servico/arquivos/api/src/repositories/relatorio-servico.ts.modelo \
+   api/src/repositories/relatorio-servico.ts
+./gates.sh   # sai com R1 api/src/repositories/relatorio-servico.ts
+rm api/src/repositories/relatorio-servico.ts
 ```
 
-**Integração**, dentro de `api/`. Eles usam um banco separado, `balcao_test`, que precisa ser criado e migrado na mão antes da primeira vez. Com o banco do passo 1 no ar, a partir da raiz:
+**R2 — domínio não importa nada fora de `domain/`.** `domain/` é a camada mais interna e não pode depender de utilitários, repositórios ou HTTP. O exemplo planta um arquivo de domínio importando um utilitário:
 
 ```bash
-docker compose exec db psql -U balcao -c "CREATE DATABASE balcao_test"
-cd api
-DATABASE_URL=postgresql://balcao:balcao@localhost:5432/balcao_test npx prisma migrate deploy
-npm run test:integration
+cp regras-proprias/R2-domain-importa-externo/arquivos/api/src/domain/calculadora.ts.modelo \
+   api/src/domain/calculadora.ts
+./gates.sh   # sai com R2 api/src/domain/calculadora.ts
+rm api/src/domain/calculadora.ts
 ```
 
-**Caixa-preta**, com a API e o worker no ar (passos 4 e 5), a partir da raiz:
+## Decisões
 
-```bash
-cd blackbox && npm install && npm test
-```
+- **Isolamento das cópias.** Cada worktree deriva do próprio caminho absoluto (via `scripts/instance.sh`) um id e um offset, que determinam as portas da API e do front, o nome do banco e a pasta de anexos. O Postgres é compartilhado (um único container, porta 5432) e cada cópia usa uma base própria. O CORS (`CORS_ORIGIN`) e a porta do front (`FRONT_PORT`) são configuráveis.
+- **Violações corrigidas.** O código trazia `any` espalhado, rotas lendo o Prisma e o OpenAI direto, serviços importando `express`/`http`, `process.env` fora de `config/`, o front importando tipos da API, um import circular entre `ticket-service` e `notification-service` e código morto (`legacy-sla.ts`, `calculateSlaDeadline`, dependências `lodash` e `axios`). Tudo foi corrigido sem mudar a API (a suíte caixa-preta continua passando).
+- **Documentação para agentes.** O `CLAUDE.md` aponta para o `AGENTS.md`, que é o índice enxuto (subir/derrubar/gates, contas, camadas). O detalhe fica no `scripts/gates.mjs` e no `docs/incidentes.md`.
 
-## Problemas comuns
+## Registro de incidentes
 
-- **Porta 4000 ocupada**: tem outra API rodando. Descubra o processo com `lsof -i :4000` e mate com `kill -9 <pid>`.
-- **Porta 5173 ocupada**: o Vite não troca de porta sozinho. Mate o processo que está nela, do mesmo jeito.
-- **Porta 5432 ocupada**: provavelmente tem um Postgres instalado na máquina. Pare ele (`sudo service postgresql stop`) antes do passo 1.
-- **A seed falha com "Unique constraint failed"**: a seed já rodou nesse banco. Para começar do zero, rode `docker compose down -v` e volte ao passo 1.
-- **Chamado fica "Em triagem" para sempre**: o worker não está rodando. Veja o passo 5.
-- **Erro de CORS no navegador**: abra o front em `http://localhost:5173`, e não em `127.0.0.1`.
-- **Os anexos sumiram**: eles ficam em `/tmp/balcao/uploads`, que é apagado quando a máquina reinicia.
+Veja [`docs/incidentes.md`](docs/incidentes.md).

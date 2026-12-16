@@ -1,0 +1,5 @@
+import { formatTicketRef } from '../utils/ticket-ref'
+
+export function refDeExemplo() {
+  return formatTicketRef({ id: 'abc', title: 'exemplo' })
+}
