@@ -7,6 +7,10 @@ set -euo pipefail
 source "$(cd "$(dirname "$0")" && pwd)/scripts/instance.sh"
 mkdir -p "$BALCAO_STATE"
 
+# Instala o hook de pre-commit (roda os gates antes de cada commit).
+cp "$BALCAO_ROOT/scripts/pre-commit" "$BALCAO_ROOT/.git/hooks/pre-commit"
+chmod +x "$BALCAO_ROOT/.git/hooks/pre-commit"
+
 echo "→ instância ${BALCAO_ID} (API ${BALCAO_API_PORT}, front ${BALCAO_FRONT_PORT})"
 
 # 1. Postgres compartilhado (um único container, projeto fixo "balcao").

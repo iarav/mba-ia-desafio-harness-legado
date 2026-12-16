@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Pre-commit do Balcão.
+#
+# Roda os gates antes de cada commit e bloqueia o commit se qualquer regra
+# falhar. O comando de gates inclui G1 (tsc --noEmit, erro de tipo) e G2
+# (ESLint, variável/import sem uso e `any`), além das demais invariantes.
+set -euo pipefail
+
+ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
+cd "$ROOT"
+
+exec "$ROOT/gates.sh"
