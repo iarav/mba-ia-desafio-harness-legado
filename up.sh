@@ -8,8 +8,14 @@ source "$(cd "$(dirname "$0")" && pwd)/scripts/instance.sh"
 mkdir -p "$BALCAO_STATE"
 
 # Instala o hook de pre-commit (roda os gates antes de cada commit).
-cp "$BALCAO_ROOT/scripts/pre-commit" "$BALCAO_ROOT/.git/hooks/pre-commit"
-chmod +x "$BALCAO_ROOT/.git/hooks/pre-commit"
+# `--git-path hooks` resolve o diretório certo também em worktrees (onde `.git` é
+# um arquivo, não uma pasta).
+HOOKS_DIR="$(git -C "$BALCAO_ROOT" rev-parse --git-path hooks 2>/dev/null || true)"
+if [ -n "$HOOKS_DIR" ]; then
+  mkdir -p "$HOOKS_DIR"
+  cp "$BALCAO_ROOT/scripts/pre-commit" "$HOOKS_DIR/pre-commit"
+  chmod +x "$HOOKS_DIR/pre-commit"
+fi
 
 echo "→ instância ${BALCAO_ID} (API ${BALCAO_API_PORT}, front ${BALCAO_FRONT_PORT})"
 
