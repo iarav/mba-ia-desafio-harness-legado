@@ -9,6 +9,7 @@ const schema = z.object({
   OPENAI_API_KEY: z.string().default(''),
   TRIAGE_INTERVAL_MS: z.coerce.number().default(2000),
   UPLOAD_DIR: z.string().default('/tmp/balcao/uploads'),
+  CORS_ORIGIN: z.string().default('http://localhost:5173'),
 })
 
 export const env = schema.parse(process.env)
